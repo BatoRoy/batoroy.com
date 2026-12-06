@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>batoroy</title>
+  <meta name="description" content="batoroy's corner of the web: projects, links and a terminal to poke at.">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%230d1117'/%3E%3Ctext x='12' y='42' font-family='monospace' font-size='30' font-weight='700' fill='%239ece6a'%3E%3E_%3C/text%3E%3C/svg%3E">
+  <style>
+    :root {
+      --bg: #0d1117;
+      --bar: #161b22;
+      --line: #262c36;
+      --text: #c9d1d9;
+      --muted: #6e7681;
+      --green: #9ece6a;
+      --blue: #7aa2f7;
+      --purple: #bb9af7;
+      --yellow: #e0af68;
+      --red: #f7768e;
+      --cyan: #7dcfff;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      background: #090c10;
+      color: var(--text);
+      font-family: "JetBrains Mono", "Fira Code", ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+      font-size: 15px;
+      line-height: 1.6;
+      display: grid;
+      place-items: center;
+      padding: 1.5rem;
+    }
+    .window {
+      width: min(100%, 52rem);
+      height: min(100%, 38rem);
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+    }
+    .bar {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.6rem 0.9rem;
+      background: var(--bar);
+      border-bottom: 1px solid var(--line);
+      flex: none;
+    }
+    .bar i { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--line); }
+    .bar span { margin: 0 auto; color: var(--muted); font-size: 0.8rem; transform: translateX(-1.1rem); }
+    .screen { flex: 1; overflow-y: auto; padding: 1rem 1.3rem 1.3rem; cursor: text; }
+    .out { white-space: pre-wrap; margin: 0; }
+    .user { color: var(--green); }
+    .path { color: var(--blue); }
+    .dir { color: var(--yellow); }
+    .dim { color: var(--muted); }
+    .err { color: var(--red); }
+    .logo { color: var(--blue); font-weight: 700; }
+    .key { color: var(--cyan); font-weight: 700; }
+    a { color: var(--purple); text-decoration: none; }
+    a:hover { text-decoration: underline; text-underline-offset: 3px; }
+    a:focus-visible, button:focus-visible { outline: 1px solid var(--purple); outline-offset: 2px; }
+    button.cmd {
+      font: inherit;
+      color: var(--purple);
+      background: none;
+      border: 0;
+      padding: 0;
+      cursor: pointer;
+    }
+    button.cmd:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .prompt-row { display: flex; white-space: pre; }
+    .prompt-row input {
+      flex: 1;
+      min-width: 0;
+      font: inherit;
+      color: var(--text);
+      background: none;
+      border: 0;
+      outline: none;
+      padding: 0;
+      caret-color: var(--text);
+    }
+    .fetch { display: flex; gap: 2.5ch; flex-wrap: wrap; }
+    .swatch { display: inline-block; width: 2ch; height: 1em; vertical-align: middle; }
+    @media (max-width: 640px) {
+      body { font-size: 13px; padding: 0; }
+      .window { height: 100%; border-radius: 0; border: 0; }
+      .fetch .logo { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="window">
+    <div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>visitor@batoroy: ~</span></div>
+    <main class="screen" id="screen">
+      <div id="log" aria-live="polite"></div>
+      <div class="prompt-row">
+        <label for="input"><span class="user">visitor@batoroy</span>:<span class="path">~</span>$ </label>
+        <input id="input" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-label="Command">
+      </div>
+      <noscript><p><a href="https://github.com/BatoRoy">github.com/BatoRoy</a></p></noscript>
+    </main>
+  </div>
+
+  <script type="module">
+    import { loadSite, githubUrl, githubLabel, projectUrl } from "/site.js";
+
+    const SITE = await loadSite();
+    const GH = githubUrl(SITE);
+    const GH_LABEL = githubLabel(SITE);
+    const PROJECTS = SITE.projects;          // { group: [{ name, desc, url? }] }
+    const ALL = Object.values(PROJECTS).flat();
+    const ABOUT = SITE.about;
+    const urlOf = (project) => projectUrl(SITE, project);
+
+    const log = document.getElementById("log");
+    const input = document.getElementById("input");
+    const screen = document.getElementById("screen");
+    const past = [];
+    let hIndex = 0;
+
+    // --- tiny DOM helpers -------------------------------------------------
+    function el(tag, cls, text) {
+      const e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text != null) e.textContent = text;
+      return e;
+    }
+    function link(text, href) {
+      const a = el("a", null, text);
+      a.href = href;
+      a.target = "_blank";
+      a.rel = "noopener";
+      return a;
+    }
+    function cmdButton(text) {
+      const b = el("button", "cmd", text);
+      b.type = "button";
+      b.addEventListener("click", () => run(text));
+      return b;
+    }
+    // print(...parts): strings become text, nodes are appended as-is
+    function print(...parts) {
+      const p = el("p", "out");
+      for (const part of parts) p.append(typeof part === "string" ? document.createTextNode(part) : part);
+      log.append(p);
+      return p;
+    }
+    function span(cls, text) { return el("span", cls, text); }
+    function echoPrompt(text) {
+      print(span("user", "visitor@batoroy"), ":", span("path", "~"), "$ " + text);
+    }
+
+    // --- commands ---------------------------------------------------------
+    const COMMANDS = {
+      help() {
+        print("Things you can type (or click):");
+        const rows = [
+          ["fetch", "who is this"],
+          ["projects", "what I've made public"],
+          ["open <name>", "open a project on GitHub"],
+          ["github", GH_LABEL],
+          ["nvim", "read this site in Neovim"],
+          ["clear", "clean the screen"],
+        ];
+        for (const [c, d] of rows) {
+          const name = c.split(" ")[0];
+          print("  ", cmdButton(name), c.slice(name.length).padEnd(14 - name.length), span("dim", d));
+        }
+        print(span("dim", "Tab completes, ↑/↓ walks history. Some other commands might work too."));
+      },
+      fetch() {
+        const box = el("div", "fetch");
+        box.append(el("pre", "out logo", [
+          "   ___  ",
+          "  / _ ) ",
+          " / _  | ",
+          "/____/  ",
+          "        ",
+        ].join("\n")));
+        const info = el("div");
+        const row = (k, ...v) => {
+          const p = el("p", "out");
+          p.append(span("key", k.padEnd(8)), ...v.map((x) => typeof x === "string" ? document.createTextNode(x) : x));
+          info.append(p);
+        };
+        const title = el("p", "out");
+        title.append(span("user", "visitor"), "@", span("user", "batoroy"));
+        info.append(title, el("p", "out dim", "───────────────"));
+        row("Name", SITE.name);
+        row("About", ABOUT);
+        row("OS", "Arch Linux (btw)");
+        row("WM", "Hyprland");
+        row("Shell", "BatoShell");
+        row("Editor", "Neovim, no plugins");
+        row("GitHub", link(GH_LABEL, GH));
+        const sw = el("p", "out");
+        for (const c of ["--red", "--yellow", "--green", "--cyan", "--blue", "--purple"]) {
+          const s = el("span", "swatch");
+          s.style.background = `var(${c})`;
+          sw.append(s);
+        }
+        info.append(el("p", "out", " "), sw);
+        box.append(info);
+        log.append(box);
+      },
+      whoami() { print("batoroy"); },
+      about() { print(ABOUT); },
+      cat(args) {
+        if (!args[0]) return print(span("dim", "cat: reading from stdin... just kidding. try "), cmdButton("cat about.txt"));
+        if (args[0] === "about.txt") return print(ABOUT);
+        if (args[0] === "README.md") return COMMANDS.nvim();
+        print(span("err", `cat: ${args[0]}: No such file or directory`));
+      },
+      ls(args) {
+        const target = (args[0] || "").replace(/\/$/, "");
+        if (!target || target === "~" || target === ".") {
+          return print(span("dir", "projects/"), "  about.txt  README.md");
+        }
+        if (target === "projects") return COMMANDS.projects();
+        const group = target.replace(/^projects\//, "");
+        if (PROJECTS[group]) {
+          return print(...PROJECTS[group].flatMap((p) => [link(p.name, urlOf(p)), "  "]));
+        }
+        print(span("err", `ls: cannot access '${target}': No such file or directory`));
+      },
+      projects() {
+        print(span("dir", "projects"));
+        const groups = Object.entries(PROJECTS);
+        groups.forEach(([group, items], gi) => {
+          const lastGroup = gi === groups.length - 1;
+          print(lastGroup ? "└── " : "├── ", span("dir", group));
+          items.forEach((project, i) => {
+            const branch = (lastGroup ? "    " : "│   ") + (i === items.length - 1 ? "└── " : "├── ");
+            print(branch, link(project.name, urlOf(project)), span("dim", project.desc ? "  # " + project.desc : ""));
+          });
+        });
+      },
+      open(args) {
+        const name = args[0];
+        if (!name) return print(span("dim", "usage: open <project>   e.g. "), cmdButton("open BatoShell"));
+        if (name === "github") return COMMANDS.github();
+        const match = ALL.find((p) => p.name.toLowerCase() === name.toLowerCase());
+        if (!match) return print(span("err", `open: no project called '${name}'. try `), cmdButton("projects"));
+        const url = urlOf(match);
+        print("opening ", link(url.replace(/^https?:\/\//, ""), url), " ...");
+        window.open(url, "_blank", "noopener");
+      },
+      github() {
+        print("opening ", link(GH_LABEL, GH), " ...");
+        window.open(GH, "_blank", "noopener");
+      },
+      nvim() {
+        print("opening README.md in nvim ...");
+        setTimeout(() => { location.href = "/nvim/"; }, 400);
+      },
+      vim() { print(span("dim", "vim: you probably meant nvim")); COMMANDS.nvim(); },
+      vi() { COMMANDS.vim(); },
+      emacs() { print(span("err", "emacs: command not found")); print(span("dim", "this is a neovim household.")); },
+      nano() { COMMANDS.emacs(); },
+      code() { COMMANDS.emacs(); },
+      sudo() { print(span("err", "visitor is not in the sudoers file. This incident will be reported.")); },
+      rm() { print(span("err", "rm: nice try")); },
+      cd(args) {
+        if (!args[0] || args[0] === "~") return;
+        print(span("dim", `cd: nothing is hiding in '${args[0]}'. try `), cmdButton("ls"));
+      },
+      pwd() { print("/home/visitor"); },
+      date() { print(new Date().toString()); },
+      echo(args) { print(args.join(" ")); },
+      uname(args) { print(args.includes("-a") ? "Linux batoroy 7.2.11-arch1-1 #1 SMP PREEMPT_DYNAMIC x86_64 GNU/Linux" : "Linux"); },
+      history() { past.forEach((h, i) => print(String(i + 1).padStart(4) + "  " + h)); },
+      clear() { log.textContent = ""; },
+      exit() {
+        print("logout");
+        print(span("dim", "[connection closed]"));
+        input.disabled = true;
+        setTimeout(() => {
+          input.disabled = false;
+          print(span("dim", "...reconnected. there is no leaving, only "), cmdButton("nvim"));
+          input.focus();
+        }, 1300);
+      },
+      ":q"() { print(span("dim", "you're not in vim yet. try "), cmdButton("nvim")); },
+    };
+    const ALIASES = { neofetch: "fetch", fastfetch: "fetch", logout: "exit", ":wq": ":q", ":q!": ":q", "?": "help", man: "help" };
+
+    function run(raw) {
+      const text = raw.trim();
+      echoPrompt(text);
+      if (text) {
+        past.push(text);
+        hIndex = past.length;
+        const [name, ...args] = text.split(/\s+/);
+        const fn = COMMANDS[ALIASES[name] || name];
+        if (fn) fn(args);
+        else print(span("err", `${name}: command not found`), span("dim", ". try "), cmdButton("help"));
+      }
+      input.value = "";
+      screen.scrollTop = screen.scrollHeight;
+    }
+
+    function complete() {
+      const value = input.value;
+      const parts = value.split(/\s+/);
+      const pool = parts.length > 1
+        ? (parts[0] === "open" ? [...ALL.map((p) => p.name), "github"] : ["about.txt", "README.md", "projects/", ...Object.keys(PROJECTS)])
+        : Object.keys(COMMANDS).filter((c) => !c.startsWith(":"));
+      const last = parts[parts.length - 1].toLowerCase();
+      const hits = pool.filter((p) => p.toLowerCase().startsWith(last));
+      if (hits.length === 1) {
+        parts[parts.length - 1] = hits[0];
+        input.value = parts.join(" ") + (hits[0].endsWith("/") ? "" : " ");
+      } else if (hits.length > 1) {
+        echoPrompt(value);
+        print(hits.join("  "));
+        screen.scrollTop = screen.scrollHeight;
+      }
+    }
+
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); run(input.value); }
+      else if (e.key === "Tab") { e.preventDefault(); complete(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); if (hIndex > 0) input.value = past[--hIndex]; }
+      else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        hIndex = Math.min(past.length, hIndex + 1);
+        input.value = past[hIndex] || "";
+      } else if (e.key === "l" && e.ctrlKey) { e.preventDefault(); COMMANDS.clear(); }
+    });
+    // clicking empty space focuses the prompt, but don't steal text selections or link clicks
+    screen.addEventListener("click", (e) => {
+      if (e.target.closest("a, button") || String(getSelection())) return;
+      input.focus({ preventScroll: true });
+    });
+
+    // --- intro ------------------------------------------------------------
+    let fromNvim = false;
+    try { fromNvim = sessionStorage.getItem("batoroy-quit-nvim") === "1"; sessionStorage.removeItem("batoroy-quit-nvim"); } catch (_) {}
+    if (fromNvim) {
+      echoPrompt("nvim README.md");
+      print(span("dim", "[Process exited 0]"));
+      print(span("user", "you quit vim. impressive."));
+      print(" ");
+    }
+    if (SITE.error) print(span("err", SITE.error));
+    echoPrompt("fetch");
+    COMMANDS.fetch();
+    print(" ");
+    print(span("dim", "type "), cmdButton("help"), span("dim", " to look around, or try "), cmdButton("projects"), span("dim", " / "), cmdButton("nvim"));
+    if (matchMedia("(hover: hover)").matches) input.focus({ preventScroll: true });
+  </script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+{
+  "name": "batoroy",
+  "github": "BatoRoy",
+  "about": "makes all kinds of things: games, apps, tools and the odd plugin.",
+  "projects": {
+    "neovim": [
+      { "name": "smartclose.nvim", "desc": "close open brackets with one key" },
+      { "name": "nvim-minimal", "desc": "a Neovim config without plugins" }
+    ],
+    "obsidian": [
+      { "name": "CheckStates", "desc": "checkboxes with more states" },
+      { "name": "FeatureForge", "desc": "game-dev tracking in plain markdown" },
+      { "name": "task-grammer", "desc": "the task-line grammar they share" }
+    ],
+    "desktop": [
+      { "name": "BatoShell", "desc": "a Material 3 shell for Hyprland" }
+    ],
+    "foundryvtt": [
+      { "name": "Script-Helper", "desc": "a FoundryVTT module" },
+      { "name": "Spare-the-Mental-Math", "desc": "a FoundryVTT module" }
+    ],
+    "templates": [
+      { "name": "ProjectTemplate", "desc": "React + Electron, optional Go backend" },
+      { "name": "bato-native", "desc": "shared Rust + iced app code" }
+    ]
+  }
+}

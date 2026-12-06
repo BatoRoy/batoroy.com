@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>batoroy</title>
+  <meta name="description" content="batoroy's corner of the web: projects, links and a terminal to poke at.">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%231a1b26'/%3E%3Ctext x='32' y='44' font-family='monospace' font-size='34' font-weight='700' text-anchor='middle' fill='%237aa2f7'%3E:q%3C/text%3E%3C/svg%3E">
+  <style>
+    :root {
+      /* tokyonight (default); other schemes swap these in JS */
+      --bg: #1a1b26;
+      --bg-dark: #16161e;
+      --fg: #c0caf5;
+      --nr: #3b4261;
+      --cur-nr: #ff9e64;
+      --cur-line: #292e42;
+      --h1: #7aa2f7;
+      --h2: #e0af68;
+      --link: #7dcfff;
+      --comment: #565f89;
+      --mode: #7aa2f7;
+      --mode-fg: #15161e;
+      --err: #f7768e;
+      --tilde: #3b4261;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      background: var(--bg);
+      color: var(--fg);
+      font-family: "JetBrains Mono", "Fira Code", ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+      font-size: 15px;
+      line-height: 1.6;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .tabline {
+      display: flex;
+      background: var(--bg-dark);
+      font-size: 0.85em;
+      user-select: none;
+    }
+    .tabline .tab { padding: 0.15rem 1rem; background: var(--bg); color: var(--fg); }
+    .tabline .fill { flex: 1; }
+    .tabline .right { padding: 0.15rem 1rem; color: var(--comment); }
+    .buffer { flex: 1; overflow-y: auto; padding-top: 0.2rem; }
+    .row { display: flex; white-space: pre-wrap; cursor: default; }
+    .row.cur { background: var(--cur-line); }
+    .nr {
+      flex: none;
+      width: 4.5ch;
+      padding-right: 1ch;
+      text-align: right;
+      color: var(--nr);
+      user-select: none;
+    }
+    .row.cur .nr { color: var(--cur-nr); font-weight: 700; }
+    .txt { flex: 1; min-width: 0; padding-right: 1ch; }
+    .tilde { color: var(--tilde); padding-left: 0.5ch; user-select: none; }
+    .h1 { color: var(--h1); font-weight: 700; }
+    .h2 { color: var(--h2); font-weight: 700; }
+    .mark { color: var(--comment); }
+    .comment { color: var(--comment); font-style: italic; }
+    .desc { color: var(--comment); }
+    a { color: var(--link); text-decoration: underline; text-underline-offset: 3px; }
+    a:focus-visible { outline: 1px solid var(--link); outline-offset: 1px; }
+    .blk { background: var(--fg); color: var(--bg); }
+    body.insert .blk { background: none; color: inherit; box-shadow: inset 2px 0 0 var(--fg); }
+    .status {
+      display: flex;
+      background: var(--bg-dark);
+      font-size: 0.85em;
+      user-select: none;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .status > span { padding: 0.1rem 0.9rem; }
+    .status .mode { background: var(--mode); color: var(--mode-fg); font-weight: 700; }
+    .status .file { color: var(--fg); }
+    .status .fill { flex: 1; padding: 0; }
+    .status .meta { color: var(--comment); }
+    .status .pos { background: var(--mode); color: var(--mode-fg); }
+    .cmdline {
+      min-height: 1.6em;
+      padding: 0 0.5ch;
+      white-space: pre;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .cmdline.err { color: var(--err); }
+    .float {
+      position: fixed;
+      left: 50%;
+      top: 45%;
+      transform: translate(-50%, -50%);
+      width: min(92vw, 40rem);
+      max-height: 80vh;
+      overflow: auto;
+      background: var(--bg-dark);
+      border: 1px solid var(--h1);
+      border-radius: 6px;
+      padding: 0.6rem 1.2rem 0.9rem;
+      white-space: pre-wrap;
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+    }
+    .float[hidden] { display: none; }
+    .float .title { color: var(--h1); font-weight: 700; }
+    .float kbd { color: var(--h2); font-family: inherit; }
+    .exited {
+      position: fixed;
+      inset: 0;
+      background: #000;
+      color: #ccc;
+      padding: 1rem;
+      white-space: pre-wrap;
+      z-index: 10;
+    }
+    .exited[hidden] { display: none; }
+    noscript { display: block; padding: 1rem; }
+    @media (max-width: 640px) {
+      body { font-size: 13px; }
+      .tabline .right, .status .meta { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="tabline" aria-hidden="true">
+    <span class="tab">README.md</span><span class="fill"></span><span class="right">batoroy.com</span>
+  </div>
+  <main class="buffer" id="buffer" aria-label="batoroy README">
+    <noscript>
+      <h1>batoroy</h1>
+      <p><a href="https://github.com/BatoRoy">github.com/BatoRoy</a></p>
+    </noscript>
+  </main>
+  <div class="status" aria-hidden="true">
+    <span class="mode" id="mode">NORMAL</span>
+    <span class="file">README.md [RO]</span>
+    <span class="fill"></span>
+    <span class="meta">markdown</span>
+    <span class="meta">utf-8</span>
+    <span class="pos" id="pos">1:1</span>
+  </div>
+  <div class="cmdline" id="cmdline" aria-live="polite"></div>
+  <div class="float" id="float" role="dialog" aria-label="Help" hidden></div>
+  <div class="exited" id="exited" hidden></div>
+
+  <script type="module">
+    import { loadSite, githubUrl, githubLabel, projectUrl } from "/site.js";
+
+    const SITE = await loadSite();
+    const GH = githubUrl(SITE);
+    const capital = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+
+    // README.md is built from site.json
+    const LINES = [{ t: "h1", text: SITE.name }, {}];
+    if (SITE.about) LINES.push({ t: "text", text: capital(SITE.about) }, {});
+    for (const [group, projects] of Object.entries(SITE.projects)) {
+      LINES.push({ t: "h2", text: group });
+      for (const p of projects) LINES.push({ t: "link", name: p.name, url: projectUrl(SITE, p), desc: p.desc || "" });
+      LINES.push({});
+    }
+    LINES.push(
+      { t: "h2", text: "elsewhere" },
+      { t: "link", name: "github", url: GH, desc: githubLabel(SITE) },
+      {},
+      { t: "comment", text: "<!-- j/k to move, Enter to open, :help for more -->" },
+    );
+
+    const SCHEMES = {
+      tokyonight: {},
+      gruvbox: {
+        "--bg": "#282828", "--bg-dark": "#1d2021", "--fg": "#ebdbb2", "--nr": "#665c54", "--cur-nr": "#fabd2f",
+        "--cur-line": "#3c3836", "--h1": "#fb4934", "--h2": "#fabd2f", "--link": "#83a598", "--comment": "#928374",
+        "--mode": "#a89984", "--mode-fg": "#282828", "--err": "#fb4934", "--tilde": "#504945",
+      },
+      catppuccin: {
+        "--bg": "#1e1e2e", "--bg-dark": "#181825", "--fg": "#cdd6f4", "--nr": "#45475a", "--cur-nr": "#b4befe",
+        "--cur-line": "#2a2b3c", "--h1": "#f38ba8", "--h2": "#fab387", "--link": "#89b4fa", "--comment": "#6c7086",
+        "--mode": "#89b4fa", "--mode-fg": "#1e1e2e", "--err": "#f38ba8", "--tilde": "#45475a",
+      },
+    };
+    const DEFAULT_VARS = {};
+    for (const k of Object.keys(SCHEMES.gruvbox)) {
+      DEFAULT_VARS[k] = getComputedStyle(document.documentElement).getPropertyValue(k).trim();
+    }
+
+    const buffer = document.getElementById("buffer");
+    const cmdline = document.getElementById("cmdline");
+    const modeEl = document.getElementById("mode");
+    const posEl = document.getElementById("pos");
+    const floatEl = document.getElementById("float");
+    const exitedEl = document.getElementById("exited");
+
+    let cur = 0;
+    let relative = false;
+    let showNumbers = true;
+    let pending = "";      // for gg, gx, dd, ZZ
+    let cmd = null;        // command-line text while in ":" mode
+    let insertTimer = null;
+
+    function el(tag, cls, text) {
+      const e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text != null) e.textContent = text;
+      return e;
+    }
+
+    // Each line is a list of [class, text, href?]; the first character gets the block cursor.
+    function segments(line) {
+      switch (line.t) {
+        case "h1": return [["h1", "# " + line.text]];
+        case "h2": return [["h2", "## " + line.text]];
+        case "text": return [["", line.text]];
+        case "comment": return [["comment", line.text]];
+        case "link": return [["mark", "- "], ["", line.name, line.url], ["desc", "  " + line.desc]];
+        default: return [];
+      }
+    }
+
+    const rows = LINES.map((line, i) => {
+      const row = el("div", "row");
+      row.append(el("span", "nr"), el("span", "txt"));
+      row.addEventListener("mousedown", () => { cur = i; render(); });
+      buffer.append(row);
+      return row;
+    });
+    const tildes = el("div");
+    buffer.append(tildes);
+
+    function renderText(i) {
+      const txt = rows[i].children[1];
+      txt.textContent = "";
+      const segs = segments(LINES[i]);
+      let first = i === cur;
+      if (segs.length === 0) {
+        txt.append(first ? el("span", "blk", " ") : document.createTextNode(""));
+        return;
+      }
+      for (const [cls, text, href] of segs) {
+        const host = href ? Object.assign(el("a", cls), { href, rel: "noopener" }) : el("span", cls);
+        if (first) {
+          host.append(el("span", "blk", text[0]), document.createTextNode(text.slice(1)));
+          first = false;
+        } else {
+          host.textContent = text;
+        }
+        txt.append(host);
+      }
+    }
+
+    function render() {
+      rows.forEach((row, i) => {
+        row.classList.toggle("cur", i === cur);
+        const nr = row.children[0];
+        nr.style.display = showNumbers ? "" : "none";
+        nr.textContent = relative && i !== cur ? Math.abs(i - cur) : i + 1;
+        renderText(i);
+      });
+      const pct = cur === 0 ? "Top" : cur === LINES.length - 1 ? "Bot" : Math.round((cur / (LINES.length - 1)) * 100) + "%";
+      posEl.textContent = (cur + 1) + ":1  " + pct;
+      rows[cur].scrollIntoView({ block: "nearest" });
+    }
+
+    function fillTildes() {
+      const rowH = rows[0].getBoundingClientRect().height || 24;
+      const used = rows.length * rowH;
+      const n = Math.max(0, Math.floor((buffer.clientHeight - used) / rowH) - 1);
+      tildes.textContent = "";
+      for (let i = 0; i < n; i++) tildes.append(el("div", "tilde", "~"));
+    }
+
+    function message(text, isErr) {
+      cmdline.textContent = text;
+      cmdline.classList.toggle("err", !!isErr);
+    }
+
+    function move(to) {
+      cur = Math.max(0, Math.min(LINES.length - 1, to));
+      render();
+    }
+
+    function openLine() {
+      const line = LINES[cur];
+      if (line.t === "link") {
+        message('"' + line.url + '"');
+        window.open(line.url, "_blank", "noopener");
+      } else {
+        message("E447: Can't find file under cursor", true);
+      }
+    }
+
+    function notModifiable() {
+      modeEl.textContent = "INSERT";
+      document.body.classList.add("insert");
+      message("E21: Cannot make changes, 'modifiable' is off", true);
+      clearTimeout(insertTimer);
+      insertTimer = setTimeout(() => {
+        modeEl.textContent = "NORMAL";
+        document.body.classList.remove("insert");
+      }, 700);
+    }
+
+    function showFloat(html) {
+      floatEl.innerHTML = html;
+      floatEl.hidden = false;
+    }
+
+    const HELP = `<span class="title">batoroy.com — help</span>
+
+  <kbd>j</kbd> / <kbd>k</kbd>       move down / up        <kbd>gg</kbd> / <kbd>G</kbd>   top / bottom
+  <kbd>Enter</kbd> / <kbd>gx</kbd>  open the link on the line
+  <kbd>:</kbd>           command line          <kbd>Esc</kbd>      close this
+
+  Commands worth trying
+  <kbd>:set rnu</kbd>      relative line numbers (<kbd>:set nornu</kbd> to undo)
+  <kbd>:colorscheme</kbd>  tokyonight, gruvbox or catppuccin
+  <kbd>:smile</kbd>        a small treat
+  <kbd>:q</kbd>            you know you want to (<kbd>:q!</kbd> back to the shell)
+
+  Mouse and touch work too: click any link.`;
+
+    const SMILE = `<span class="title">:smile</span>
+
+            oooo$$$$$$$$$$$$oooo
+        oo$$$$$$$$$$$$$$$$$$$$$$$$o
+     oo$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$o
+   o$$$$$$$$$    $$$$$$$$$$    $$$$$$$$$o
+  o$$$$$$$$$      $$$$$$$$      $$$$$$$$$$o
+ o$$$$$$$$$$$    $$$$$$$$$$    $$$$$$$$$$$$o
+ $$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+ $$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+ $$$$ "$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$" $$$$
+  $$$o  "$$$$$$$$$$$$$$$$$$$$$$$$$$$"  o$$$
+   "$$$o   """$$$$$$$$$$$$$$$$$$"""   o$$$"
+     "$$$$o                        o$$$$"
+        "$$$$oooo            oooo$$$$"
+            ""$$$$$$$$$$$$$$$$$$""
+
+                  have a nice day`;
+
+    function setScheme(name) {
+      const vars = SCHEMES[name];
+      if (!vars) {
+        message("E185: Cannot find color scheme '" + name + "'", true);
+        return;
+      }
+      for (const [k, v] of Object.entries(DEFAULT_VARS)) document.documentElement.style.setProperty(k, vars[k] || v);
+      try { localStorage.setItem("batoroy-scheme", name); } catch (_) {}
+      message(":colorscheme " + name);
+    }
+
+    // :q! and friends leave Neovim for real: back to the shell on the front page
+    function fakeQuit() {
+      exitedEl.textContent = "[Process exited 0]";
+      exitedEl.hidden = false;
+      try { sessionStorage.setItem("batoroy-quit-nvim", "1"); } catch (_) {}
+      setTimeout(() => { location.href = "/"; }, 500);
+    }
+
+    function runCommand(input) {
+      const c = input.trim();
+      const [name, ...rest] = c.split(/\s+/);
+      const arg = rest.join(" ");
+      if (c === "") return message("");
+      if (/^\d+$/.test(c)) return move(parseInt(c, 10) - 1), message("");
+      switch (name) {
+        case "q": case "quit": case "qa": case "qall":
+          return message("E37: No write since last change (add ! to override)", true);
+        case "q!": case "qa!": case "quit!": case "x": case "wq!": case "cq":
+          return fakeQuit();
+        case "w": case "wq": case "write": case "wa":
+          return message("E45: 'readonly' option is set (add ! to override)", true);
+        case "w!":
+          return message("E212: Can't open file for writing: it's a website", true);
+        case "h": case "help":
+          return showFloat(HELP), message(":help");
+        case "smile":
+          return showFloat(SMILE), message(":smile");
+        case "set": case "se":
+          switch (arg) {
+            case "rnu": case "relativenumber": relative = true; break;
+            case "nornu": case "norelativenumber": relative = false; break;
+            case "nu": case "number": showNumbers = true; break;
+            case "nonu": case "nonumber": showNumbers = false; relative = false; break;
+            default: return message("E518: Unknown option: " + arg, true);
+          }
+          render();
+          return message(":set " + arg);
+        case "colo": case "colorscheme":
+          if (!arg) return message(localStorage.getItem("batoroy-scheme") || "tokyonight");
+          return setScheme(arg);
+        case "Lazy": case "Mason": case "Telescope": case "PackerSync":
+          return message("E492: Not an editor command: " + name + " (this config has no plugins, see nvim-minimal)", true);
+        case "e": case "edit":
+          return message('"' + (arg || "README.md") + '" [readonly]');
+        case "github":
+          return window.open(GH, "_blank", "noopener"), message('"' + GH + '"');
+        default:
+          return message("E492: Not an editor command: " + c, true);
+      }
+    }
+
+    function drawCmd() {
+      cmdline.classList.remove("err");
+      cmdline.textContent = ":" + cmd;
+      cmdline.append(el("span", "blk", " "));
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) {
+        if (e.ctrlKey && (e.key === "d" || e.key === "u")) {
+          e.preventDefault();
+          move(cur + (e.key === "d" ? 8 : -8));
+        }
+        return;
+      }
+      if (!floatEl.hidden) {
+        if (e.key === "Escape" || e.key === "q" || e.key === "Enter") {
+          e.preventDefault();
+          floatEl.hidden = true;
+          message("");
+        }
+        return;
+      }
+      if (cmd !== null) {
+        e.preventDefault();
+        if (e.key === "Escape") { cmd = null; message(""); }
+        else if (e.key === "Enter") { const c = cmd; cmd = null; runCommand(c); }
+        else if (e.key === "Backspace") { if (cmd === "") { cmd = null; message(""); } else { cmd = cmd.slice(0, -1); drawCmd(); } }
+        else if (e.key.length === 1) { cmd += e.key; drawCmd(); }
+        return;
+      }
+      if (e.key === "Tab") return; // keep normal focus navigation
+
+      const k = e.key;
+      const combo = pending + k;
+      pending = "";
+      let handled = true;
+      switch (combo) {
+        case "j": case "ArrowDown": move(cur + 1); break;
+        case "k": case "ArrowUp": move(cur - 1); break;
+        case "gg": case "Home": move(0); break;
+        case "G": case "End": move(LINES.length - 1); break;
+        case "}": move(nextBlank(1)); break;
+        case "{": move(nextBlank(-1)); break;
+        case "Enter": case "gx": case "l": case "ArrowRight": openLine(); break;
+        case ":": cmd = ""; drawCmd(); break;
+        case "?": showFloat(HELP); break;
+        case "i": case "a": case "o": case "O": case "A": case "I": case "x": case "dd": case "p": case "s": notModifiable(); break;
+        case "u": message("Already at oldest change"); break;
+        case "ZZ": case "ZQ": fakeQuit(); break;
+        case "Escape": message(""); break;
+        case "g": case "d": case "Z": pending = k; break;
+        default: handled = false;
+      }
+      if (handled) e.preventDefault();
+    });
+
+    function nextBlank(dir) {
+      let i = cur + dir;
+      while (i > 0 && i < LINES.length - 1 && LINES[i].t) i += dir;
+      return i;
+    }
+
+    try {
+      const saved = localStorage.getItem("batoroy-scheme");
+      if (saved && SCHEMES[saved]) setScheme(saved);
+    } catch (_) {}
+    render();
+    fillTildes();
+    addEventListener("resize", fillTildes);
+    if (SITE.error) message("E484: " + SITE.error, true);
+    else message('"README.md" [readonly] ' + LINES.length + "L — press ? for help");
+  </script>
+</body>
+</html>
